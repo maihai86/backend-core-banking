@@ -9,7 +9,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
-/** Scope matrix of 05: Payment may post, Account may open accounts, nobody may do both. Deny by default. */
+/** Scope matrix of 05: Payment may post, Account may open accounts, only EOD may close days. Deny by default. */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
 
@@ -22,6 +22,7 @@ class SecurityConfiguration {
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/ledger/entries/**").hasAuthority("SCOPE_ledger:post")
                         .requestMatchers(HttpMethod.PUT, "/ledger-accounts/*").hasAuthority("SCOPE_ledger:accounts")
+                        .requestMatchers("/ledger/business-days/**").hasAuthority("SCOPE_ledger:eod")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

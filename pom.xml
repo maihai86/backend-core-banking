@@ -25,6 +25,7 @@
         <module>payment-service</module>
         <module>rail-simulator</module>
         <module>ledger-service</module>
+        <module>eod-recon-service</module>
         <module>system-tests</module>
     </modules>
 

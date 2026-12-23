@@ -95,6 +95,16 @@ class LedgerSecurityTest {
     }
 
     @Test
+    void onlyTheEodScopeOperatesTheBusinessDay() throws Exception {
+        // 2000-01-01 is no business day: 422 proves the call got through security, 403 that it did not.
+        var close = "/ledger/business-days/2000-01-01/close";
+        mvc.perform(post(close).header("Authorization", "Bearer " + token("payment-service", "ledger:post")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(close).header("Authorization", "Bearer " + token("eod-recon-service", "ledger:eod")))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
     void onlyHealthIsPublic() throws Exception {
         mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
         mvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());

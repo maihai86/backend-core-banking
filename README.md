@@ -2,7 +2,7 @@
 
 POC **tự học** cho core banking target architecture. Thiết kế nằm ở repo learning, thư mục `principal-engineer-java-learning/case-studies/designs/core-banking-system/` (nguồn sự thật cho ledger là `01-core-ledger.md`, blueprint POC là `08-poc-blueprint.md`, ADR ở `06-adr.md`). Đây là repo git khác nên chỉ tham chiếu bằng đường dẫn, không phải link. Không phải hệ thống đã chạy production; mọi kết quả đo là *đo trên Docker Compose một máy*.
 
-Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ qua thư mục này), chưa có remote, chưa có commit.
+Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ qua thư mục này).
 
 ## Trạng thái
 
@@ -13,7 +13,8 @@ Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ
 | P2 | `party-service`, `account-service`, `platform/messaging`; sửa producer Kafka ở `iam-service`, duyệt KYC cho máy dev ở `kyc-service` | Code và test xong; E2E chưa chạy |
 | P3 | `payment-service` (INTERNAL, INBOUND, phí, hạn mức, idempotency), `platform/service-auth`, OAuth2 cho Ledger | Xong (`system-tests`) |
 | P4 | Chuyển ra ngân hàng khác: saga E3 → E4/E5, `rail-simulator`, `system-tests` | Xong |
-| P5-P6 | EOD, Recon | Chưa làm |
+| P5 | `eod-recon-service`: cut-off, self-check + snapshot, lãi CASA hằng ngày, nhập lãi cuối tháng | Xong (`system-tests`) |
+| P6 | Recon | Chưa làm |
 
 ## Yêu cầu
 
@@ -34,7 +35,7 @@ bash docker/smoke.sh
 ./mvnw -B -pl ledger-service spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-Ghi chú cho Docker Desktop chậm (Windows): `docker/compose.yml` đặt healthcheck `start_period: 120s`; `PostgresContainers` (test-support) dùng startup timeout 3 phút. `./mvnw -B verify` mất khoảng 5 phút, gồm `system-tests`: khởi động các jar thật với Postgres, Kafka, Keycloak riêng, cổng ngẫu nhiên, nên chạy được cả khi môi trường dev đang bật (trừ service đang khoá file jar trên Windows).
+Ghi chú cho Docker Desktop chậm (Windows): `docker/compose.yml` đặt healthcheck `start_period: 120s`; `PostgresContainers` (test-support) dùng startup timeout 3 phút. `./mvnw -B verify` mất khoảng 5-8 phút, gồm `system-tests`: khởi động các jar thật với Postgres, Kafka, Keycloak riêng, cổng ngẫu nhiên, nên chạy được cả khi môi trường dev đang bật (trừ service đang khoá file jar trên Windows).
 
 Ledger chỉ nhận token của `payment-service` (`ledger:post`) và `account-service` (`ledger:accounts`), nên không gọi tay được như ở P1. Thử qua `docker/e2e-p3.sh`.
 
@@ -79,6 +80,23 @@ Chuyển ra ngoài cần thêm `rail-simulator` (8085). Hành vi chọn bằng �
 
 Nếu Keycloak `cbs` đã chạy từ trước P4, phải tạo lại để nạp scope mới: `docker compose -f docker/compose.yml up -d --force-recreate keycloak`.
 
+## Chạy EOD
+
+`POST /eod/{ngày}/run` ở cổng 8086, token `client_credentials` của client `eod-operator` (scope `eod:run`). `200` là ngày đó đã xong, kể cả từ lần chạy trước. `409` là dừng có lý do (`errorCode`); sửa nguyên nhân rồi gọi lại đúng ngày đó. Chưa có lịch tự chạy lúc 22:00.
+
+Keycloak `cbs` tạo từ trước P5 phải tạo lại để có client mới (lệnh ở mục P3).
+
+## EOD: các quyết định chính
+
+- **Ledger giữ vòng đời ngày sổ** (`OPEN → CLOSING → CLOSED`), `eod-recon-service` chỉ ra lệnh qua API (scope `ledger:eod`). Self-check, snapshot và `CLOSED` commit cùng nhau, nên một ngày `CLOSED` luôn có snapshot đã qua kiểm tra.
+- **Khách vẫn giao dịch khi chốt ngày.** Chỉ khoảnh khắc cut-off phải chờ các `post()` đang chạy. Self-check lỗi thì dừng lãi và các ngày sau, nhưng cut-off ngày sau vẫn chạy.
+- **Kéo bút toán đã đóng băng qua API thay vì nghe Kafka** (khác 08): Ledger chỉ trả movement của ngày `CLOSED`, nên không có câu hỏi "đã nhận đủ event của ngày D chưa".
+- **Lãi tính bằng số nguyên:** đơn vị = 1 VND × 1 ngày × 1 bps; 3.650.000 đơn vị = 1 VND. Phần lẻ mang sang, kể cả phần lẻ của lần nhập lãi.
+- **Chạy lại không ghi hai lần:** `transaction_id` suy từ ngày + tài khoản + bước; lãi suất và ngày kế tiếp đóng băng ở lần chạy đầu.
+- **Tiền vào sau cut-off** (booking D+1, value D) được tính bù ở run D+1, gộp vào cùng bút toán lãi (khác 04: entry riêng); phần bù ghi ở `accrual_runs.back_value_units`.
+- **E7 có `value_date` là ngày sau kỳ lãi**, để lãi vừa nhập không bị tính bù cho ngày đã sinh ra nó.
+- **Một run tại một thời điểm** bằng session advisory lock: process chết thì khoá tự nhả, không có trạng thái `RUNNING` phải gỡ tay.
+
 ## Outbound saga: các quyết định chính
 
 - **Im lặng không bao giờ dẫn tới hoàn tiền.** Chỉ `SUCCESS` hoặc `FAILED` tường minh mới kết thúc lệnh. Hoàn tiền khi rail đã chi là mất tiền thật; hoàn chậm chỉ là trải nghiệm kém.
@@ -111,10 +129,11 @@ Nếu Keycloak `cbs` đã chạy từ trước P4, phải tạo lại để nạ
 | `platform/service-auth` | Token `client_credentials` cho lời gọi service → service |
 | `payment-service` (8084) | `POST /payments`, `POST /payments/outbound`, `GET /payments/{id}`, `POST /rail/credits`, `POST /rail/callbacks`; phát `payment.completed`, `payment.reversed` |
 | `rail-simulator` (8085) | Giả lập NAPAS / ngân hàng bên kia; trạng thái trong bộ nhớ |
+| `eod-recon-service` (8086) | `POST /eod/{ngày}/run`: đóng ngày, tính và nhập lãi |
 | `system-tests` | Test đầu-cuối trên jar thật, chạy ở pha `verify` |
 | `ledger-service` (8083) | Spring Boot (Virtual Threads), Liquibase DDL, jOOQ codegen bằng Testcontainers, domain/application/adapter/infrastructure |
 | `docker/` | `compose.yml` (Postgres 18, 5 DB / 5 role; Keycloak realm `cbs`), `smoke.sh` |
-| `.github/workflows/ci.yml` | CI chạy `./mvnw -B verify` (chỉ chạy khi repo có remote) |
+| `.github/workflows/ci.yml` | CI chạy `./mvnw -B verify` |
 
 ## Kết quả HTTP của `POST /ledger/entries`
 
@@ -130,9 +149,11 @@ Nếu Keycloak `cbs` đã chạy từ trước P4, phải tạo lại để nạ
 
 ## Bằng chứng (test)
 
-154 test (money 9, test-support 1, messaging 3, service-auth 2, party-service 12, account-service 5, payment-service 42, rail-simulator 2, ledger-service 68, system-tests 10).
+177 test (money 9, test-support 1, messaging 3, service-auth 2, party-service 12, account-service 5, payment-service 42, rail-simulator 2, ledger-service 75, eod-recon-service 15, system-tests 11).
 
-- `MoneyFlowIT` (system-tests, không có bản giả nào): retry song song, giết Ledger và Payment giữa chừng, rail im lặng / từ chối / mất request / callback hai lần. Sau mỗi test kiểm: tổng Nợ = tổng Có, `balances` = tổng posting, số dư `2301` = tổng lệnh đang chờ rail, không có `recon_break`.
+- `MoneyFlowIT` (system-tests, không có bản giả nào): retry song song, giết Ledger và Payment giữa chừng, rail im lặng / từ chối / mất request / callback hai lần. Sau mỗi test kiểm: tổng Nợ = tổng Có, `balances` = tổng posting, số dư `2301` = tổng lệnh đang chờ rail, không có `recon_break`. Thêm kịch bản EOD: Ledger chết ở lần chạy đầu, chạy lại trong lúc khách vẫn chuyển tiền, chạy lần hai không đổi gì.
+- `EodRunIntegrationTest` (Postgres thật, Ledger giả): cho lỗi ở **từng** lời gọi Ledger, trước hoặc sau khi việc đã xong, chạy lại luôn ra cùng sổ; 3 seed, 3 tháng giao dịch ngẫu nhiên có back-value, tổng lãi khớp phép tính độc lập từng ngày.
+- `BusinessDayTest`: đóng 10 ngày liên tiếp trong lúc 8 luồng ghi sổ; số dư bị sửa tay hoặc entry không có posting thì không đóng được ngày.
 - `OutboundSagaIntegrationTest`: thêm callback mâu thuẫn, callback ngược chiều đồng thời, callback đến sớm, hết prefund.
 
 - `PaymentApiIntegrationTest` (HTTP, JWT ký thật, Postgres, Kafka; Ledger là bản giả): 20 request song song cùng key chỉ trừ tiền một lần, mất response của Ledger, hạn mức khi chạy song song, BOLA, scope/audience.
@@ -155,7 +176,9 @@ Nếu Keycloak `cbs` đã chạy từ trước P4, phải tạo lại để nạ
 - Hot-account buckets tối thiểu (`bucket_count = 1`); `postings` chỉ có partition DEFAULT; chưa có holds / freeze API / maker-checker; ledger chưa phát event.
 - Chưa có handler map `DataAccessException` / `IllegalStateException` sang 500/503 có problem+json; các lỗi này rơi về 500 mặc định của Spring.
 - Đo hiệu năng chỉ trên Docker Compose một máy; không phải benchmark.
-- Chưa có commit và remote, nên CI workflow chưa từng chạy trên GitHub.
+- EOD: chạy tay, chưa có lịch 22:00; chưa có sao kê, event `DayClosed`, cảnh báo clearing/suspense quá hạn, close-with-exception, báo cáo P&L. Lãi suất CASA là một con số cấu hình (0,10%/năm, giả định) vì chưa có Product Catalog. Bảng `holidays` chỉ có ngày lễ cố định của 2027; Tết, Giỗ Tổ và ngày nghỉ bù phải thêm tay.
+- EOD tính lãi quét toàn bộ lịch sử movement của tài khoản mỗi ngày và ghi từng bút toán một: đủ cho POC, không đủ cho hàng triệu tài khoản.
+- Scope `ledger:post` không giới hạn loại bút toán theo client: về kỹ thuật `payment-service` vẫn ghi được bút toán lãi.
 - API đọc của `party-service`, `account-service` chưa có auth (chỉ nghe `127.0.0.1`); chưa có mTLS; secret trong realm `cbs` chỉ dùng cho dev.
 - Hai user demo của realm `cbs` tách rời user của `iam-service`: IAM chưa tạo user trong Keycloak, nên người đăng ký qua IAM chưa có token để chuyển tiền.
 - Endpoint reversal của Ledger dùng chung scope `ledger:post`; maker-checker để P6.

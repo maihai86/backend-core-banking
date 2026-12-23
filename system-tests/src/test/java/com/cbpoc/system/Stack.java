@@ -51,7 +51,7 @@ final class Stack implements AutoCloseable {
 
     void start() {
         Startables.deepStart(postgres, kafka, keycloak).join();
-        for (String service : List.of("ledger", "party", "account", "payment", "rail")) {
+        for (String service : List.of("ledger", "party", "account", "payment", "rail", "eod")) {
             ports.put(service, freePort());
         }
         ports.keySet().forEach(this::launch);
@@ -85,7 +85,11 @@ final class Stack implements AutoCloseable {
     }
 
     private void launch(String service) {
-        String module = service.equals("rail") ? "rail-simulator" : service + "-service";
+        String module = switch (service) {
+            case "rail" -> "rail-simulator";
+            case "eod" -> "eod-recon-service";
+            default -> service + "-service";
+        };
         Path jar = ROOT.resolve(module + "/target/" + module + "-0.1.0-SNAPSHOT.jar");
         if (!Files.exists(jar)) {
             throw new IllegalStateException(jar + " is missing, run ./mvnw verify from the root");

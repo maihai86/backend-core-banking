@@ -265,6 +265,73 @@ class MoneyFlowIT {
         assertThat(alice()).isEqualTo(before - 502_000);
     }
 
+    static Answer runEod(java.time.LocalDate day, String token) {
+        return post(STACK.url("eod") + "/eod/" + day + "/run", token, null, "{}");
+    }
+
+    /** Customers keep paying while the day is closed, and the ledger is down for the first attempt. */
+    @Test
+    void endOfDayRunsNextToLiveTrafficAndTwiceIsTheSameAsOnce() throws Exception {
+        var ledger = STACK.db("ledger");
+        var day = ledger.queryForObject("SELECT business_date FROM business_days WHERE status = 'OPEN'",
+                java.time.LocalDate.class);
+        String operator = service("eod-operator");
+        String alice = user("alice");
+        STACK.kill("ledger");
+        assertThat(runEod(day, operator).status()).isEqualTo(500);
+        STACK.restart("ledger");
+
+        var stop = new java.util.concurrent.atomic.AtomicBoolean();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var traffic = pool.submit(() -> {
+                int paid = 0;
+                while (!stop.get()) {
+                    assertThat(transfer(alice, "eod-" + paid, 1_000).status()).isEqualTo(201);
+                    paid++;
+                }
+                return paid;
+            });
+            Answer first;
+            try {
+                first = runEod(day, operator);
+            } finally {
+                stop.set(true);
+            }
+            assertThat(first.status()).as("%s", first).isEqualTo(200);
+            assertThat(traffic.get()).isPositive();
+        }
+        String entriesOfRun = """
+                SELECT e.id, e.transaction_id, a.code, p.side, p.amount FROM journal_entries e
+                JOIN postings p ON p.entry_id = e.id JOIN ledger_accounts a ON a.id = p.ledger_account_id
+                WHERE e.created_by = 'eod-recon-service' ORDER BY p.id
+                """;
+        var once = ledger.queryForList(entriesOfRun);
+        assertThat(runEod(day, operator).status()).isEqualTo(200);
+        assertThat(ledger.queryForList(entriesOfRun)).isEqualTo(once);
+
+        // 0.10% a year on each balance of the closed day, per value date.
+        assertThat(ledger.queryForObject("SELECT COALESCE(sum(p.amount), 0) FROM postings p JOIN journal_entries e "
+                + "ON e.id = p.entry_id WHERE e.entry_type = 'INTEREST_ACCRUAL' AND p.side = 'CR'", Long.class))
+                .isEqualTo(ledger.queryForObject("""
+                        SELECT COALESCE(sum(interest), 0) FROM (
+                          SELECT round(sum(CASE p.side WHEN 'CR' THEN p.amount ELSE -p.amount END
+                                           * greatest(e.booking_date - e.value_date + 1, 0)) * 10 / 3650000.0) AS interest
+                          FROM postings p JOIN journal_entries e ON e.id = p.entry_id
+                          JOIN ledger_accounts a ON a.id = p.ledger_account_id
+                          WHERE p.booking_date = ? AND a.code LIKE '2101:CASA:%' GROUP BY a.id) t
+                        """, Long.class, day));
+        assertThat(ledger.queryForObject("SELECT status FROM business_days WHERE business_date = ?", String.class, day))
+                .isEqualTo("CLOSED");
+        assertThat(ledger.queryForObject("SELECT count(*) FROM journal_entries WHERE created_by = 'eod-recon-service' "
+                + "AND booking_date <= ?", Long.class, day)).as("nothing is booked on a closed day").isZero();
+        assertThat(ledger.queryForObject("SELECT sum(booked) FROM balance_snapshots s JOIN ledger_accounts a "
+                + "ON a.id = s.ledger_account_id WHERE a.code LIKE '2101:%' AND as_of_date = ?", Long.class, day))
+                .isPositive();
+
+        assertThat(runEod(day, alice).status()).isEqualTo(401);
+        assertThat(runEod(day, service("eod-recon-service")).status()).isEqualTo(401);
+    }
+
     @Test
     void theLedgerOnlyListensToItsOwnServices() {
         String url = STACK.url("ledger") + "/ledger/entries";

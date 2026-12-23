@@ -116,6 +116,44 @@
           }
         }
       ]
+    },
+    {
+      "name": "ledger:eod",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-ledger",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ledger",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "eod:run",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "aud-eod-recon-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "eod-recon-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "clients": [
@@ -179,6 +217,39 @@
       "defaultClientScopes": [
         "subject",
         "payment:create"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "eod-recon-service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "eod-recon-service",
+      "protocol": "openid-connect",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "subject",
+        "ledger:post",
+        "ledger:eod"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "eod-operator",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "eod-operator",
+      "protocol": "openid-connect",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "subject",
+        "eod:run"
       ],
       "optionalClientScopes": []
     }

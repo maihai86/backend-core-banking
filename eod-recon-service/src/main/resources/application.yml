@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: eod-recon-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:55432/eod
+    username: eod_svc
+    password: eod_svc
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-root.xml
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:18081/realms/cbs
+          audiences: eod-recon-service
+  http:
+    clients:
+      connect-timeout: 2s
+      # Closing a day scans the ledger, so this is longer than on the payment path.
+      read-timeout: 60s
+
+cbpoc:
+  ledger:
+    base-url: http://localhost:8083
+  eod:
+    # Assumed CASA rate in basis points a year (10 = 0.10%). Belongs to a product catalog, which the POC does not have.
+    # Frozen per business date at its first run, so changing it never changes a rerun.
+    casa-rate-bps: 10
+  auth:
+    # Dev-only client of docker/keycloak/cbs-realm.json; override CBPOC_AUTH_CLIENT_SECRET elsewhere.
+    token-uri: http://localhost:18081/realms/cbs/protocol/openid-connect/token
+    client-id: eod-recon-service
+    client-secret: eod-recon-service
+
+server:
+  port: 8086
+  address: 127.0.0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true

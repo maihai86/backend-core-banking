@@ -9,4 +9,5 @@
     <include file="changes/003-ledger-triggers.sql" relativeToChangelogFile="true"/>
     <include file="changes/004-ledger-grants.sql" relativeToChangelogFile="true"/>
     <include file="changes/005-seed-chart-and-business-day.sql" relativeToChangelogFile="true"/>
+    <include file="changes/006-business-day-close.sql" relativeToChangelogFile="true"/>
 </databaseChangeLog>

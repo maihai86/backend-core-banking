@@ -36,7 +36,8 @@ public class TestcontainersConfiguration {
         return builder -> builder.defaultRequest(get("/").with(jwt()
                 .jwt(token -> token.claim("azp", "test-client"))
                 .authorities(new SimpleGrantedAuthority("SCOPE_ledger:post"),
-                        new SimpleGrantedAuthority("SCOPE_ledger:accounts"))));
+                        new SimpleGrantedAuthority("SCOPE_ledger:accounts"),
+                        new SimpleGrantedAuthority("SCOPE_ledger:eod"))));
     }
 
     @Bean

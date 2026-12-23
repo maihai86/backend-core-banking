@@ -84,6 +84,8 @@ class CbsRealmTest {
         assertServiceToken("payment-service", "ledger:post", "ledger");
         assertServiceToken("account-service", "ledger:accounts", "ledger");
         assertServiceToken("rail-simulator", "payment:inbound payment:rail-callback", "payment-service");
+        assertServiceToken("eod-recon-service", "ledger:post ledger:eod", "ledger");
+        assertServiceToken("eod-operator", "eod:run", "eod-recon-service");
     }
 
     @Test
