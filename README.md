@@ -10,8 +10,8 @@ Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ
 |---|---|---|
 | P0 | Maven multi-module + wrapper, `platform/money`, `platform/test-support`, Postgres 5 DB / 5 role, CI workflow | Xong |
 | P1 | `ledger-service`: DDL của 01 qua Liquibase, `post()` bước 1-9, `POST /ledger/entries`, reversal, property test 10k request/seed | Xong |
-| P2 | `party-service`, `account-service`, `platform/messaging`; sửa producer Kafka ở `iam-service`, duyệt KYC cho máy dev ở `kyc-service` | Code và test xong; E2E chưa chạy |
-| P3 | `payment-service` (INTERNAL, INBOUND, phí, hạn mức, idempotency), `platform/service-auth`, OAuth2 cho Ledger | Xong (`system-tests`) |
+| P2 | `party-service`, `account-service`, `platform/messaging`; sửa producer Kafka ở `iam-service`, duyệt KYC cho máy dev ở `kyc-service` | Xong; E2E với hai service .NET chạy ngày 23/12/2026 (`docker/e2e-p2.sh`) |
+| P3 | `payment-service` (INTERNAL, INBOUND, phí, hạn mức, idempotency), `platform/service-auth`, OAuth2 cho Ledger | Xong (`system-tests`; `docker/e2e-p3.sh` chạy ngày 23/12/2026) |
 | P4 | Chuyển ra ngân hàng khác: saga E3 → E4/E5, `rail-simulator`, `system-tests` | Xong |
 | P5 | `eod-recon-service`: cut-off, self-check + snapshot, lãi CASA hằng ngày, nhập lãi cuối tháng | Xong (`system-tests`) |
 | P6 | Đối soát sao kê với lệnh, treo suspense (E9), giải treo hai người duyệt (E10) | Xong (`system-tests`) |
