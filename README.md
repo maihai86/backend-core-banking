@@ -12,7 +12,7 @@ Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ
 | P1 | `ledger-service`: DDL của 01 qua Liquibase, `post()` bước 1-9, `POST /ledger/entries`, reversal, property test 10k request/seed | Xong |
 | P2 | `party-service`, `account-service`, `platform/messaging`; sửa producer Kafka ở `iam-service`, duyệt KYC cho máy dev ở `kyc-service` | Xong; E2E với hai service .NET chạy ngày 23/12/2026 (`docker/e2e-p2.sh`) |
 | P3 | `payment-service` (INTERNAL, INBOUND, phí, hạn mức, idempotency), `platform/service-auth`, OAuth2 cho Ledger | Xong (`system-tests`; `docker/e2e-p3.sh` chạy ngày 23/12/2026) |
-| P4 | Chuyển ra ngân hàng khác: saga E3 → E4/E5, `rail-simulator`, `system-tests` | Xong |
+| P4 | Chuyển ra ngân hàng khác: saga E3 → E4/E5, `rail-simulator`, `system-tests` | Xong (`system-tests`; `docker/e2e-p4.sh` chạy ngày 23/12/2026) |
 | P5 | `eod-recon-service`: cut-off, self-check + snapshot, lãi CASA hằng ngày, nhập lãi cuối tháng | Xong (`system-tests`) |
 | P6 | Đối soát sao kê với lệnh, treo suspense (E9), giải treo hai người duyệt (E10) | Xong (`system-tests`) |
 
@@ -76,7 +76,7 @@ java -jar payment-service/target/payment-service-0.1.0-SNAPSHOT.jar --spring.pro
 bash docker/e2e-p3.sh                                                                                 # dòng cuối: OK: P3 end to end
 ```
 
-Chuyển ra ngoài cần thêm `rail-simulator` (8085). Hành vi chọn bằng đầu số tài khoản nhận: `FAIL…` bị từ chối, `LATE…` im lặng rồi mới có kết quả khi hỏi lại, `LOST…` mất request đầu, `TWICE…` callback hai lần, còn lại thành công.
+Chuyển ra ngoài (P4) cần thêm `rail-simulator` (8085, không cần profile): `bash docker/e2e-p4.sh`, khoảng 75 giây, dòng cuối `OK: P4 end to end`; chạy sau `e2e-p3.sh` để `alice` đã có tài khoản. Hành vi chọn bằng đầu số tài khoản nhận: `FAIL…` bị từ chối, `LATE…` im lặng rồi mới có kết quả khi hỏi lại, `LOST…` mất request đầu, `TWICE…` callback hai lần, còn lại thành công.
 
 Nếu Keycloak `cbs` đã chạy từ trước P4, phải tạo lại để nạp scope mới: `docker compose -f docker/compose.yml up -d --force-recreate keycloak`.
 
