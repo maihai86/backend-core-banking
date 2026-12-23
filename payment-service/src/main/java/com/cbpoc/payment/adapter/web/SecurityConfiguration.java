@@ -24,6 +24,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/payments/*").hasAuthority("SCOPE_payment:create")
                         .requestMatchers(HttpMethod.POST, "/rail/credits").hasAuthority("SCOPE_payment:inbound")
                         .requestMatchers(HttpMethod.POST, "/rail/callbacks").hasAuthority("SCOPE_payment:rail-callback")
+                        .requestMatchers("/recon/orders", "/recon/orders/lookup").hasAuthority("SCOPE_payment:recon")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

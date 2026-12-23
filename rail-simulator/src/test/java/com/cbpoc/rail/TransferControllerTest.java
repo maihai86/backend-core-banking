@@ -35,5 +35,6 @@ class TransferControllerTest {
         assertThat(rail.query(id).getBody().status()).isEqualTo(Status.PENDING);
         assertThat(rail.query(id).getBody().status()).isEqualTo(Status.PENDING);
         assertThat(rail.query(id).getBody().status()).isEqualTo(Status.SUCCESS);
+        assertThat(rail.statement()).singleElement().satisfies(l -> assertThat(l.ref()).isEqualTo(id.toString()));
     }
 }

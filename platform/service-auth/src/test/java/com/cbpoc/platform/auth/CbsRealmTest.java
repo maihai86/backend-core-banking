@@ -85,20 +85,34 @@ class CbsRealmTest {
         assertServiceToken("account-service", "ledger:accounts", "ledger");
         assertServiceToken("rail-simulator", "payment:inbound payment:rail-callback", "payment-service");
         assertServiceToken("eod-recon-service", "ledger:post ledger:eod", "ledger");
-        assertServiceToken("eod-operator", "eod:run", "eod-recon-service");
+        assertServiceToken("eod-operator", "eod:run recon:statement", "eod-recon-service");
+        assertServiceToken("recon-reader", "payment:recon", "payment-service");
+    }
+
+    static Map<String, Object> userClaims(String client, String user) {
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("grant_type", "password");
+        form.add("client_id", client);
+        form.add("username", user);
+        form.add("password", user);
+        Map<?, ?> response = RestClient.create().post().uri(tokenUri)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(Map.class);
+        return claims((String) response.get("access_token"));
+    }
+
+    /** Same client for everybody: the role of the person decides which scope the token gets. */
+    @Test
+    void onlyApproversGetTheApproveScope() {
+        assertThat(userClaims("ops-console", "olga").get("scope")).isEqualTo("recon:propose");
+        assertThat(userClaims("ops-console", "oscar").get("scope")).isEqualTo("recon:approve");
+        assertThat(((String) userClaims("ops-console", "otto").get("scope")).split(" "))
+                .containsExactlyInAnyOrder("recon:propose", "recon:approve");
+        assertThat(userClaims("ops-console", "alice").get("scope")).isEqualTo("");
     }
 
     @Test
     void channelTokenCarriesTheUserIdAndCannotReachTheLedger() {
-        var form = new LinkedMultiValueMap<String, String>();
-        form.add("grant_type", "password");
-        form.add("client_id", "channel-demo");
-        form.add("username", "alice");
-        form.add("password", "alice");
-        Map<?, ?> response = RestClient.create().post().uri(tokenUri)
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(Map.class);
-
-        var claims = claims((String) response.get("access_token"));
+        var claims = userClaims("channel-demo", "alice");
         assertThat(claims.get("sub")).isEqualTo("a11ce000-0000-4000-8000-000000000001");
         assertThat(claims.get("scope")).isEqualTo("payment:create");
         assertThat(audiences(claims)).containsExactly("payment-service");

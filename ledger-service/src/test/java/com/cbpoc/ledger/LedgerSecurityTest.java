@@ -95,6 +95,36 @@ class LedgerSecurityTest {
     }
 
     @Test
+    void paymentCannotTouchSuspenseOrInterest() throws Exception {
+        String code = "2101:CASA:" + UUID.randomUUID();
+        open(code, token("account-service", "ledger:accounts")).andExpect(status().isCreated());
+        String payment = token("payment-service", "ledger:post");
+        String eod = token("eod-recon-service", "ledger:post ledger:eod");
+        UUID tx = UUID.randomUUID();
+        String park = """
+                {"transactionId":"%s","entryType":"SUSPENSE_PARK","orderRef":"b-%s","valueDate":"2026-12-23","lines":[
+                 {"accountCode":"1101:Settlement-Bank","side":"DR","amount":5,"currency":"VND"},
+                 {"accountCode":"2901:Suspense","side":"CR","amount":5,"currency":"VND"}]}
+                """.formatted(tx, tx);
+        mvc.perform(post("/ledger/entries").header("Authorization", "Bearer " + payment)
+                .contentType(MediaType.APPLICATION_JSON).content(park)).andExpect(status().isForbidden());
+        mvc.perform(post("/ledger/entries").header("Authorization", "Bearer " + eod)
+                .contentType(MediaType.APPLICATION_JSON).content(park)).andExpect(status().isCreated());
+
+        Long id = jdbc.queryForObject("SELECT id FROM journal_entries WHERE transaction_id = ?", Long.class, tx);
+        String reverse = "{\"transactionId\":\"%s\",\"orderRef\":\"b-%s\"}".formatted(UUID.randomUUID(), tx);
+        mvc.perform(post("/ledger/entries/{id}/reversals", id).header("Authorization", "Bearer " + payment)
+                .contentType(MediaType.APPLICATION_JSON).content(reverse)).andExpect(status().isForbidden());
+        mvc.perform(post("/ledger/entries/{id}/reversals", id).header("Authorization", "Bearer " + eod)
+                .contentType(MediaType.APPLICATION_JSON).content(reverse)).andExpect(status().isCreated());
+        // Reversed, so it can no longer be released: SETTLE xor REVERSE.
+        mvc.perform(post("/ledger/entries").header("Authorization", "Bearer " + eod)
+                .contentType(MediaType.APPLICATION_JSON).content(park.replace(tx + "\",\"entryType\":\"SUSPENSE_PARK",
+                        UUID.randomUUID() + "\",\"entryType\":\"SUSPENSE_SETTLE")))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
     void onlyTheEodScopeOperatesTheBusinessDay() throws Exception {
         // 2000-01-01 is no business day: 422 proves the call got through security, 403 that it did not.
         var close = "/ledger/business-days/2000-01-01/close";

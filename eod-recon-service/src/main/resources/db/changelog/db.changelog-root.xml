@@ -6,4 +6,5 @@
                             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <include file="changes/001-eod-tables.sql" relativeToChangelogFile="true"/>
     <include file="changes/002-eod-role-and-grants.sql" relativeToChangelogFile="true"/>
+    <include file="changes/003-reconciliation.sql" relativeToChangelogFile="true"/>
 </databaseChangeLog>

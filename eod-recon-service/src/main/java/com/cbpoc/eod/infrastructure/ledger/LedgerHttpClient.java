@@ -2,11 +2,12 @@ package com.cbpoc.eod.infrastructure.ledger;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Function;
 
 import com.cbpoc.eod.application.EodException;
 import com.cbpoc.eod.application.Ledger;
-import com.cbpoc.eod.domain.InterestEntry;
+import com.cbpoc.eod.domain.LedgerEntry;
 import com.cbpoc.eod.domain.Movement;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -18,6 +19,9 @@ import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleC
 /** 2xx = done now or earlier; 409 and 422 = a definite no with a reason; everything else is unknown and only retried. */
 @Component
 public class LedgerHttpClient implements Ledger {
+
+    record ReverseRequest(UUID transactionId, String orderRef) {
+    }
 
     record EntryResponse(Long entryId) {
     }
@@ -56,7 +60,13 @@ public class LedgerHttpClient implements Ledger {
     }
 
     @Override
-    public long post(InterestEntry entry) {
+    public void reverseOrder(long entryId, UUID transactionId, String orderRef) {
+        call(http.post().uri("/ledger/entries/{id}/reversals", entryId).contentType(MediaType.APPLICATION_JSON)
+                .body(new ReverseRequest(transactionId, orderRef)), r -> null);
+    }
+
+    @Override
+    public long post(LedgerEntry entry) {
         return call(http.post().uri("/ledger/entries").contentType(MediaType.APPLICATION_JSON).body(entry),
                 r -> r.bodyTo(EntryResponse.class)).entryId();
     }

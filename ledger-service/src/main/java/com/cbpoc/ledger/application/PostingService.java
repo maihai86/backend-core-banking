@@ -135,6 +135,10 @@ public class PostingService {
                 original.get().valueDate(), entryId, createdBy, mirror(original.get())));
     }
 
+    public Optional<String> entryType(long entryId) {
+        return journalRepo.findStored(entryId).map(StoredEntry::entryType);
+    }
+
     private static List<PostingLine> mirror(StoredEntry original) {
         return original.lines().stream()
                 .map(l -> new PostingLine(l.accountCode(), l.side() == Side.DR ? Side.CR : Side.DR,

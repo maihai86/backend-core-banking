@@ -176,6 +176,36 @@ class PaymentApiIntegrationTest extends PaymentIntegrationTestBase {
     }
 
     @Test
+    void reconciliationSeesRailOrdersByTheReferenceBothSidesKnow() {
+        String rail = TestJwts.token("svc", "rail-simulator", "payment-service", "payment:inbound");
+        String recon = TestJwts.token("svc", "recon-reader", "payment-service", "payment:recon");
+        String ref = "ref-" + java.util.UUID.randomUUID();
+        call("/rail/credits", rail, null, """
+                {"railRef":"%s","creditorAccountId":"%s","amount":700,"currency":"VND"}
+                """.formatted(ref, alice.account()));
+        String internal = transfer(alice, bob, 1_000, "recon-internal").text("paymentId");
+        String lookup = "{\"source\":\"%s\",\"refs\":[\"" + ref + "\",\"" + internal + "\",\"no such\"]}";
+        var http = org.springframework.web.client.RestClient.builder().baseUrl("http://localhost:" + port)
+                .defaultHeaders(h -> h.setBearerAuth(recon)).build();
+
+        java.util.Map<?, ?>[] found = http.post().uri("/recon/orders/lookup")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(lookup.formatted("rail-simulator")).retrieve().body(java.util.Map[].class);
+        assertThat(found).singleElement().satisfies(o -> {
+            assertThat(o.get("ref")).isEqualTo(ref);
+            assertThat(o.get("direction")).isEqualTo("IN");
+            assertThat(o.get("status")).isEqualTo("POSTED");
+        });
+        // The reference is only unique within the bank that issued it.
+        assertThat(http.post().uri("/recon/orders/lookup").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(lookup.formatted("other-bank")).retrieve().body(java.util.Map[].class)).isEmpty();
+        assertThat(http.get().uri("/recon/orders?source=rail-simulator&from=2000-01-01&to=2100-01-01").retrieve()
+                .body(java.util.Map[].class)).anySatisfy(o -> assertThat(o.get("ref")).isEqualTo(ref))
+                .noneSatisfy(o -> assertThat(o.get("paymentId")).isEqualTo(internal));
+        assertThat(call("/recon/orders/lookup", alice.token(), null, "{}").status()).isEqualTo(403);
+    }
+
+    @Test
     void invalidRequestsAreRefusedWithoutAnOrder() {
         assertThat(call("/payments", alice.token(), null, transferJson(alice, bob, 1)).status()).isEqualTo(400);
         assertThat(transfer(alice, bob, 0, "z").status()).isEqualTo(400);

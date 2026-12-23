@@ -2,25 +2,19 @@ package com.cbpoc.eod.infrastructure.persistence;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.sql.Connection;
 import java.sql.Date;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import com.cbpoc.eod.application.EodException;
 import com.cbpoc.eod.domain.Accrual;
 import com.cbpoc.eod.domain.Movement;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class EodRepository {
-
-    private static final long RUN_LOCK_KEY = 7_340_200L;
 
     public record Run(LocalDate businessDate, LocalDate nextDate, int rateBps, String status, String lastError) {
     }
@@ -38,26 +32,8 @@ public class EodRepository {
         this.jdbc = jdbc;
     }
 
-    /**
-     * One run at a time over all instances. A session lock instead of a RUNNING flag: the database releases it when the
-     * process dies, so a crashed run never has to be unlocked by hand.
-     */
     public <T> T exclusively(Supplier<T> work) {
-        try (Connection lock = jdbc.getDataSource().getConnection(); var statement = lock.createStatement()) {
-            try (var rs = statement.executeQuery("SELECT pg_try_advisory_lock(" + RUN_LOCK_KEY + ")")) {
-                rs.next();
-                if (!rs.getBoolean(1)) {
-                    throw new EodException("ALREADY_RUNNING", "another EOD run is in progress");
-                }
-            }
-            try {
-                return work.get();
-            } finally {
-                statement.execute("SELECT pg_advisory_unlock(" + RUN_LOCK_KEY + ")");
-            }
-        } catch (SQLException e) {
-            throw new DataAccessResourceFailureException("EOD lock", e);
-        }
+        return SessionLock.hold(jdbc, SessionLock.EOD, work);
     }
 
     public boolean isHoliday(LocalDate day) {

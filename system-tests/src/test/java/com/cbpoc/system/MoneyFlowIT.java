@@ -97,8 +97,10 @@ class MoneyFlowIT {
                 .body(json)
                 .exchange((request, response) -> {
                     byte[] bytes = response.getBody().readAllBytes();
-                    return new Answer(response.getStatusCode().value(), bytes.length == 0 ? Map.of()
-                            : tools.jackson.databind.json.JsonMapper.shared().readValue(bytes, Map.class));
+                    Object parsed = bytes.length == 0 ? Map.of()
+                            : tools.jackson.databind.json.JsonMapper.shared().readValue(bytes, Object.class);
+                    return new Answer(response.getStatusCode().value(),
+                            parsed instanceof Map<?, ?> object ? object : Map.of("list", parsed));
                 });
     }
 
@@ -322,7 +324,7 @@ class MoneyFlowIT {
                         """, Long.class, day));
         assertThat(ledger.queryForObject("SELECT status FROM business_days WHERE business_date = ?", String.class, day))
                 .isEqualTo("CLOSED");
-        assertThat(ledger.queryForObject("SELECT count(*) FROM journal_entries WHERE created_by = 'eod-recon-service' "
+        assertThat(ledger.queryForObject("SELECT count(*) FROM journal_entries WHERE entry_type LIKE 'INTEREST%' "
                 + "AND booking_date <= ?", Long.class, day)).as("nothing is booked on a closed day").isZero();
         assertThat(ledger.queryForObject("SELECT sum(booked) FROM balance_snapshots s JOIN ledger_accounts a "
                 + "ON a.id = s.ledger_account_id WHERE a.code LIKE '2101:%' AND as_of_date = ?", Long.class, day))
@@ -330,6 +332,60 @@ class MoneyFlowIT {
 
         assertThat(runEod(day, alice).status()).isEqualTo(401);
         assertThat(runEod(day, service("eod-recon-service")).status()).isEqualTo(401);
+    }
+
+    static String ops(String name) {
+        return token("grant_type", "password", "client_id", "ops-console", "username", name, "password", name);
+    }
+
+    /** The rail's own list of payouts, plus money that arrived at the bank without any notification. */
+    @Test
+    void unannouncedMoneyIsFoundParkedAndReleasedByTwoPeople() {
+        String eod = STACK.url("eod");
+        long bob = available("2101:CASA:" + bobAccount);
+        var sent = transferOut(user("alice"), "recon-out", "GOOD-001", 250_000);
+        awaitStatus(sent.id(), "COMPLETED");
+        assertThat(deposit(aliceAccount, 70_000, "recon-in").status()).isEqualTo(201);
+
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toString();
+        String line = "{\"ref\":\"%s\",\"direction\":\"IN\",\"amount\":%d,\"currency\":\"VND\",\"valueDate\":\"" + today
+                + "\"}";
+        String paidOut = RestClient.create().get().uri(STACK.url("rail") + "/statement-lines").retrieve()
+                .body(String.class);
+        assertThat(paidOut).contains(sent.id());
+        String statement = "{\"source\":\"rail-simulator\",\"statementDate\":\"" + today + "\",\"lines\":["
+                + line.formatted("recon-in", 70_000) + "," + line.formatted("mystery", 300_000)
+                + (paidOut.equals("[]") ? "]" : "," + paidOut.substring(1)) + "}";
+        String operator = service("eod-operator");
+        assertThat(post(eod + "/recon/statements", operator, null, statement).status()).isEqualTo(200);
+        assertThat(post(eod + "/recon/statements", operator, null, statement).status()).isEqualTo(200);
+
+        var breaks = STACK.db("eod").queryForList("SELECT id, ref, type, status FROM recon_breaks");
+        assertThat(breaks).singleElement().satisfies(b -> {
+            assertThat(b.get("ref")).isEqualTo("mystery");
+            assertThat(b.get("type")).isEqualTo("MISSING_INTERNAL");
+            assertThat(b.get("status")).isEqualTo("PARKED");
+        });
+        assertThat(available("2901:Suspense")).isEqualTo(300_000);
+
+        String propose = eod + "/recon/breaks/" + breaks.getFirst().get("id") + "/proposals";
+        String proposal = "{\"creditorAccountId\":\"%s\",\"reason\":\"note names Bob\"}".formatted(bobAccount);
+        assertThat(post(propose, ops("oscar"), null, proposal).status()).as("a checker cannot propose").isEqualTo(403);
+        assertThat(post(propose, user("bob"), null, proposal).status()).as("a customer").isEqualTo(401);
+        // otto has both roles, and still cannot approve what otto proposed.
+        var made = post(propose, ops("otto"), null, proposal);
+        assertThat(made.status()).isEqualTo(200);
+        String approve = eod + "/recon/approvals/" + made.body().get("id") + "/approve";
+        assertThat(post(approve, ops("otto"), null, "{}").status()).isEqualTo(403);
+        assertThat(post(approve, ops("olga"), null, "{}").status()).as("a maker cannot approve").isEqualTo(403);
+        assertThat(available("2901:Suspense")).isEqualTo(300_000);
+
+        assertThat(post(approve, ops("oscar"), null, "{}").status()).isEqualTo(200);
+        assertThat(post(approve, ops("oscar"), null, "{}").status()).isEqualTo(200);
+        assertThat(available("2901:Suspense")).isZero();
+        assertThat(available("2101:CASA:" + bobAccount)).isEqualTo(bob + 300_000);
+        assertThat(entries("recon-break:" + breaks.getFirst().get("id")))
+                .containsExactly("SUSPENSE_PARK", "SUSPENSE_SETTLE");
     }
 
     @Test

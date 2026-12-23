@@ -14,7 +14,7 @@ Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ
 | P3 | `payment-service` (INTERNAL, INBOUND, phí, hạn mức, idempotency), `platform/service-auth`, OAuth2 cho Ledger | Xong (`system-tests`) |
 | P4 | Chuyển ra ngân hàng khác: saga E3 → E4/E5, `rail-simulator`, `system-tests` | Xong |
 | P5 | `eod-recon-service`: cut-off, self-check + snapshot, lãi CASA hằng ngày, nhập lãi cuối tháng | Xong (`system-tests`) |
-| P6 | Recon | Chưa làm |
+| P6 | Đối soát sao kê với lệnh, treo suspense (E9), giải treo hai người duyệt (E10) | Xong (`system-tests`) |
 
 ## Yêu cầu
 
@@ -97,6 +97,30 @@ Keycloak `cbs` tạo từ trước P5 phải tạo lại để có client mới 
 - **E7 có `value_date` là ngày sau kỳ lãi**, để lãi vừa nhập không bị tính bù cho ngày đã sinh ra nó.
 - **Một run tại một thời điểm** bằng session advisory lock: process chết thì khoá tự nhả, không có trạng thái `RUNNING` phải gỡ tay.
 
+## Chạy đối soát
+
+Tất cả ở cổng 8086. User của realm `cbs`, client `ops-console`, mật khẩu = tên: `olga` (đề xuất), `oscar` (duyệt), `otto` (cả hai vai, để thử tự duyệt).
+
+| Bước | API | Token |
+|---|---|---|
+| Nộp sao kê (`source` = `rail-simulator`) | `POST /recon/statements` | `eod-operator` (`recon:statement`) |
+| Xem khoản lệch / đề xuất đang chờ | `GET /recon/breaks`, `GET /recon/approvals` | `ops-console` |
+| Đề xuất trả tiền cho ai, hoặc đóng khoản lệch | `POST /recon/breaks/{id}/proposals` | `recon:propose` |
+| Duyệt / từ chối | `POST /recon/approvals/{id}/approve`, `/reject` | `recon:approve` |
+
+`rail-simulator` có `GET /statement-lines`: những gì rail thật sự đã chi, dùng làm phía độc lập cho chiều ra. Keycloak `cbs` tạo từ trước P6 phải tạo lại (lệnh ở mục P3).
+
+## Đối soát: các quyết định chính
+
+- **Không bao giờ sửa sổ cho khớp.** Bút toán tự động duy nhất: tiền về không có lệnh → treo `2901` (E9), và đảo khoản treo đó nếu lệnh đến muộn. Mọi loại lệch khác chỉ được ghi lại cho người xử lý.
+- **Lệch 1 VND là lệch.** Lệnh chưa có trên sao kê chỉ thành lệch sau 1 ngày (giả định T+1); lệnh Payment đang tự xử lý thì chờ.
+- **Kéo lệnh từ Payment qua API thay vì read model Kafka** (khác 04): event chỉ có lệnh đã xong, còn đối soát cần cả lệnh đang treo; event đến trễ sẽ bị hiểu nhầm là "không có lệnh" và treo tiền sai.
+- **Ledger là lớp chặn cuối:** treo / giải treo / đảo treo là `SUSPENSE_PARK` / `_SETTLE` / `_REVERSE` với `order_ref = recon-break:<id>`, nên quy tắc SETTLE ⊕ REVERSE sẵn có không cho vừa trả khách vừa rút lại, hay trả hai lần.
+- **Bốn mắt ở ba lớp:** Keycloak chỉ cấp scope `recon:approve` cho người có role; code so `sub` của token; `CHECK (checker <> maker)` ở DB. Đề xuất không sửa được sau khi tạo (`eod_svc` không có quyền).
+- **Trước khi duyệt, hỏi lại Payment.** Lệnh đã đến thì từ chối giải treo. Nếu lệnh đến sau khi đã trả, đối soát báo `PAID_TWICE`: phát hiện được, không ngăn được.
+- **E10 mang `value_date` của ngày tiền về**, nên khách được tính cả lãi những ngày tiền bị treo.
+- **Bút toán `INTEREST_*` và `SUSPENSE_*` cần scope `ledger:eod`**, để `payment-service` không đi vòng qua bước duyệt.
+
 ## Outbound saga: các quyết định chính
 
 - **Im lặng không bao giờ dẫn tới hoàn tiền.** Chỉ `SUCCESS` hoặc `FAILED` tường minh mới kết thúc lệnh. Hoàn tiền khi rail đã chi là mất tiền thật; hoàn chậm chỉ là trải nghiệm kém.
@@ -129,7 +153,7 @@ Keycloak `cbs` tạo từ trước P5 phải tạo lại để có client mới 
 | `platform/service-auth` | Token `client_credentials` cho lời gọi service → service |
 | `payment-service` (8084) | `POST /payments`, `POST /payments/outbound`, `GET /payments/{id}`, `POST /rail/credits`, `POST /rail/callbacks`; phát `payment.completed`, `payment.reversed` |
 | `rail-simulator` (8085) | Giả lập NAPAS / ngân hàng bên kia; trạng thái trong bộ nhớ |
-| `eod-recon-service` (8086) | `POST /eod/{ngày}/run`: đóng ngày, tính và nhập lãi |
+| `eod-recon-service` (8086) | `POST /eod/{ngày}/run`: đóng ngày, tính và nhập lãi; `/recon/**`: đối soát và duyệt |
 | `system-tests` | Test đầu-cuối trên jar thật, chạy ở pha `verify` |
 | `ledger-service` (8083) | Spring Boot (Virtual Threads), Liquibase DDL, jOOQ codegen bằng Testcontainers, domain/application/adapter/infrastructure |
 | `docker/` | `compose.yml` (Postgres 18, 5 DB / 5 role; Keycloak realm `cbs`), `smoke.sh` |
@@ -149,10 +173,11 @@ Keycloak `cbs` tạo từ trước P5 phải tạo lại để có client mới 
 
 ## Bằng chứng (test)
 
-177 test (money 9, test-support 1, messaging 3, service-auth 2, party-service 12, account-service 5, payment-service 42, rail-simulator 2, ledger-service 75, eod-recon-service 15, system-tests 11).
+191 test (money 9, test-support 1, messaging 3, service-auth 3, party-service 12, account-service 5, payment-service 43, rail-simulator 2, ledger-service 76, eod-recon-service 25, system-tests 12).
 
 - `MoneyFlowIT` (system-tests, không có bản giả nào): retry song song, giết Ledger và Payment giữa chừng, rail im lặng / từ chối / mất request / callback hai lần. Sau mỗi test kiểm: tổng Nợ = tổng Có, `balances` = tổng posting, số dư `2301` = tổng lệnh đang chờ rail, không có `recon_break`. Thêm kịch bản EOD: Ledger chết ở lần chạy đầu, chạy lại trong lúc khách vẫn chuyển tiền, chạy lần hai không đổi gì.
 - `EodRunIntegrationTest` (Postgres thật, Ledger giả): cho lỗi ở **từng** lời gọi Ledger, trước hoặc sau khi việc đã xong, chạy lại luôn ra cùng sổ; 3 seed, 3 tháng giao dịch ngẫu nhiên có back-value, tổng lãi khớp phép tính độc lập từng ngày.
+- `ReconIntegrationTest` (Postgres thật, Ledger và Payment giả): từng loại lệch, lệnh đến muộn trước và sau khi giải treo, tự duyệt bị chặn ở code và ở DB, lỗi ở từng lời gọi Ledger rồi chạy lại vẫn ra cùng sổ. `MoneyFlowIT` chạy trọn luồng này với Keycloak thật.
 - `BusinessDayTest`: đóng 10 ngày liên tiếp trong lúc 8 luồng ghi sổ; số dư bị sửa tay hoặc entry không có posting thì không đóng được ngày.
 - `OutboundSagaIntegrationTest`: thêm callback mâu thuẫn, callback ngược chiều đồng thời, callback đến sớm, hết prefund.
 
@@ -178,12 +203,12 @@ Keycloak `cbs` tạo từ trước P5 phải tạo lại để có client mới 
 - Đo hiệu năng chỉ trên Docker Compose một máy; không phải benchmark.
 - EOD: chạy tay, chưa có lịch 22:00; chưa có sao kê, event `DayClosed`, cảnh báo clearing/suspense quá hạn, close-with-exception, báo cáo P&L. Lãi suất CASA là một con số cấu hình (0,10%/năm, giả định) vì chưa có Product Catalog. Bảng `holidays` chỉ có ngày lễ cố định của 2027; Tết, Giỗ Tổ và ngày nghỉ bù phải thêm tay.
 - EOD tính lãi quét toàn bộ lịch sử movement của tài khoản mỗi ngày và ghi từng bút toán một: đủ cho POC, không đủ cho hàng triệu tài khoản.
-- Scope `ledger:post` không giới hạn loại bút toán theo client: về kỹ thuật `payment-service` vẫn ghi được bút toán lãi.
+- Đối soát: sao kê nhận dạng JSON riêng, chưa đọc MT940/camt.053; một rail duy nhất; chưa so số dư `1101`/`1102` với số dư cuối trên sao kê (safeguarding), chưa có chỉ số tuổi khoản treo, chưa trả lại tiền cho người gửi. Metric `recon.breaks` chưa có nơi thu thập. Mỗi nguồn chỉ nhận một sao kê mỗi ngày; sao kê sửa lại bị từ chối.
 - API đọc của `party-service`, `account-service` chưa có auth (chỉ nghe `127.0.0.1`); chưa có mTLS; secret trong realm `cbs` chỉ dùng cho dev.
 - Hai user demo của realm `cbs` tách rời user của `iam-service`: IAM chưa tạo user trong Keycloak, nên người đăng ký qua IAM chưa có token để chuyển tiền.
-- Endpoint reversal của Ledger dùng chung scope `ledger:post`; maker-checker để P6.
-- Payment: chưa có điểm cắm Fraud/AML, circuit breaker, Product Catalog (phí là cấu hình). `recon_break` chưa có màn hình hay quy trình xử lý (P6); chưa có metric tuổi lệnh đang chờ, chỉ có log ERROR sau 15 phút. INBOUND vào tài khoản không tồn tại trả 422, chưa treo suspense (P6).
-- Một request tới Ledger bị kẹt trên mạng lâu hơn lease rồi mới đến vẫn có thể ghi sổ sau khi order đã bị từ chối; Payment ghi log ERROR nếu thấy lệch, còn lại do đối soát (P6).
+- Đảo bút toán nghiệp vụ (E8) qua Ledger chỉ cần scope `ledger:post`, chưa qua hai người duyệt; chỉ giải treo suspense mới có.
+- Payment: chưa có điểm cắm Fraud/AML, circuit breaker, Product Catalog (phí là cấu hình). `recon_break` của Payment chỉ là cờ; khoản lệch tương ứng do đối soát tìm ra từ sao kê; chưa có metric tuổi lệnh đang chờ, chỉ có log ERROR sau 15 phút. INBOUND vào tài khoản không tồn tại trả 422, tiền được treo suspense khi đối soát.
+- Một request tới Ledger bị kẹt trên mạng lâu hơn lease rồi mới đến vẫn có thể ghi sổ sau khi order đã bị từ chối; Payment ghi log ERROR nếu thấy lệch, còn lại do đối soát.
 - Chưa truyền `traceparent` qua Kafka; chưa dọn `outbox` / `processed_messages`.
 - `iam-service`: gửi event trước khi lưu DB (có thể có event ma); chưa nhận `kyc.approved` nên trạng thái user không tự thành `Active`; integration test đỏ sẵn (test chạy ngoài `Development` nên Keycloak HTTP bị từ chối).
 - `kyc-service`: duyệt bằng endpoint dev vì sanctions screening luôn ném lỗi, không API nào gọi bước duyệt, OCR/liveness cần Azure; restore mới cần `NuGetAudit=false` do package có lỗ hổng.

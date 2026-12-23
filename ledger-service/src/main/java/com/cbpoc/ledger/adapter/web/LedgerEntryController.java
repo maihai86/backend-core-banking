@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,7 +55,9 @@ public class LedgerEntryController {
     }
 
     @PostMapping
-    public ResponseEntity<?> post(@RequestBody PostEntryRequest body, @AuthenticationPrincipal Jwt caller) {
+    public ResponseEntity<?> post(@RequestBody PostEntryRequest body, @AuthenticationPrincipal Jwt caller,
+                                  Authentication authentication) {
+        requireEodFor(isBankInternal(body.entryType()), authentication);
         // Without this a caller could post an "OUTBOUND_REVERSE" that mirrors nothing.
         if (body.entryType() != null && (body.entryType().endsWith("_REVERSE") || body.entryType().equals("REVERSAL"))) {
             return toResponse(new PostResult.Rejected("use POST /ledger/entries/{id}/reversals"));
@@ -67,10 +71,23 @@ public class LedgerEntryController {
 
     @PostMapping("/{entryId}/reversals")
     public ResponseEntity<?> reverse(@PathVariable long entryId, @RequestBody ReverseEntryRequest body,
-                                     @AuthenticationPrincipal Jwt caller) {
+                                     @AuthenticationPrincipal Jwt caller, Authentication authentication) {
+        requireEodFor(service.entryType(entryId).filter(LedgerEntryController::isBankInternal).isPresent(),
+                authentication);
         return toResponse(body.orderRef() == null
                 ? service.reverse(entryId, body.transactionId(), clientOf(caller))
                 : service.reverseOrder(entryId, body.orderRef(), body.transactionId(), clientOf(caller)));
+    }
+
+    /** Interest and suspense: ledger:post alone (Payment) would bypass the four-eyes release of eod-recon-service. */
+    private static boolean isBankInternal(String entryType) {
+        return entryType != null && (entryType.startsWith("INTEREST_") || entryType.startsWith("SUSPENSE_"));
+    }
+
+    private static void requireEodFor(boolean bankInternal, Authentication caller) {
+        if (bankInternal && caller.getAuthorities().stream().noneMatch(a -> "SCOPE_ledger:eod".equals(a.getAuthority()))) {
+            throw new AccessDeniedException("entry type needs scope ledger:eod");
+        }
     }
 
     /** created_by is audit evidence, so it comes from the verified token and never from the body. */

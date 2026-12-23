@@ -2,8 +2,9 @@ package com.cbpoc.eod.application;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
-import com.cbpoc.eod.domain.InterestEntry;
+import com.cbpoc.eod.domain.LedgerEntry;
 import com.cbpoc.eod.domain.Movement;
 
 /** Port to the ledger. Every call can be repeated. A definite "no" is an EodException, anything unclear any other one. */
@@ -19,5 +20,8 @@ public interface Ledger {
     List<Movement> movements(LocalDate day, String accountPrefix, Movement after);
 
     /** Returns the entry id, whether posted now or by an earlier run. */
-    long post(InterestEntry entry);
+    long post(LedgerEntry entry);
+
+    /** Mirrors the first entry of an order. */
+    void reverseOrder(long entryId, UUID transactionId, String orderRef);
 }

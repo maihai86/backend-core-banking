@@ -1,5 +1,8 @@
 package com.cbpoc.rail;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,6 +50,7 @@ public class TransferController {
 
     private static final class Transfer {
         final TransferRequest request;
+        final LocalDate receivedOn = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         Answer answer = new Answer(Status.PENDING, null);
         int pendingQueries;
 
@@ -99,6 +103,20 @@ public class TransferController {
     public ResponseEntity<Answer> query(@PathVariable UUID id) {
         Transfer transfer = transfers.get(id);
         return transfer == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(answerOf(transfer));
+    }
+
+    public record StatementLine(String ref, String direction, long amount, String currency, LocalDate valueDate) {
+    }
+
+    /** What the rail really paid out, whether or not anybody was told: the independent side of reconciliation. */
+    @GetMapping("/statement-lines")
+    public List<StatementLine> statement() {
+        return transfers.values().stream().filter(t -> {
+            synchronized (t) {
+                return t.answer.status() == Status.SUCCESS;
+            }
+        }).map(t -> new StatementLine(t.request.endToEndId().toString(), "OUT", t.request.amount(),
+                t.request.currency(), t.receivedOn)).toList();
     }
 
     private static Answer answerOf(Transfer transfer) {

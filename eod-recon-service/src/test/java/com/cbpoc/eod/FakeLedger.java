@@ -12,8 +12,10 @@ import java.util.function.Supplier;
 
 import com.cbpoc.eod.application.EodException;
 import com.cbpoc.eod.application.Ledger;
-import com.cbpoc.eod.domain.InterestEntry;
+import com.cbpoc.eod.domain.LedgerEntry;
 import com.cbpoc.eod.domain.Movement;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** In-memory ledger with the contract of the real one (MoneyFlowIT runs against that), pages of 2, faults on demand. */
 class FakeLedger implements Ledger {
@@ -27,8 +29,9 @@ class FakeLedger implements Ledger {
     LocalDate openDay;
     final TreeMap<LocalDate, String> days = new TreeMap<>();
     final List<Booked> booked = new ArrayList<>();
-    final Map<UUID, InterestEntry> entries = new LinkedHashMap<>();
+    final Map<UUID, LedgerEntry> entries = new LinkedHashMap<>();
     boolean selfCheckFails;
+    String unknownAccount;
     int calls;
     /** Number of the call that fails, before the work or (responseLost) after it was done. */
     int failAt = -1;
@@ -96,11 +99,33 @@ class FakeLedger implements Ledger {
     }
 
     @Override
-    public long post(InterestEntry entry) {
-        return call(() -> {
+    public void reverseOrder(long entryId, UUID transactionId, String orderRef) {
+        call(() -> {
+            var original = new ArrayList<>(entries.values()).get((int) entryId - 1);
+            assertThat(original.orderRef()).isEqualTo(orderRef);
+            var type = original.entryType().substring(0, original.entryType().lastIndexOf('_')) + "_REVERSE";
+            return book(new LedgerEntry(transactionId, type, orderRef, original.valueDate(), original.lines().stream()
+                    .map(l -> new LedgerEntry.Line(l.accountCode(), l.side().equals("DR") ? "CR" : "DR", l.amount(),
+                            l.currency())).toList()));
+        });
+    }
+
+    @Override
+    public long post(LedgerEntry entry) {
+        return call(() -> book(entry));
+    }
+
+    /** Refuses unknown accounts, a second SETTLE or REVERSE of an order, and both together, like post(). */
+    private long book(LedgerEntry entry) {
             var earlier = entries.putIfAbsent(entry.transactionId(), entry);
             if (earlier != null && !earlier.equals(entry)) {
                 throw new EodException("LEDGER_CONFLICT", "same transaction id, other content");
+            }
+            if (earlier == null && (entry.lines().stream().anyMatch(l -> l.accountCode().equals(unknownAccount))
+                    || (entry.orderRef() != null && !entry.entryType().endsWith("_PARK") && entries.values().stream()
+                    .filter(e -> entry.orderRef().equals(e.orderRef()) && !e.entryType().endsWith("_PARK")).count() > 1))) {
+                entries.remove(entry.transactionId());
+                throw new EodException("LEDGER_REJECTED", "unknown account or order already finished");
             }
             if (earlier == null) {
                 for (var l : entry.lines()) {
@@ -110,7 +135,6 @@ class FakeLedger implements Ledger {
                 }
             }
             return new ArrayList<>(entries.keySet()).indexOf(entry.transactionId()) + 1L;
-        });
     }
 
     long balance(String account) {

@@ -10,7 +10,7 @@ import java.util.Random;
 
 import com.cbpoc.eod.application.EodException;
 import com.cbpoc.eod.domain.Accrual;
-import com.cbpoc.eod.domain.InterestEntry;
+import com.cbpoc.eod.domain.LedgerEntry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -58,8 +58,8 @@ class EodRunIntegrationTest {
         assertThat(entries.values().iterator().next()).satisfies(e -> {
             assertThat(e.valueDate()).isEqualTo(MON);
             assertThat(e.lines()).containsExactly(
-                    new InterestEntry.Line("5101:Interest-Expense", "DR", 1_370, "VND"),
-                    new InterestEntry.Line(PAYABLE, "CR", 1_370, "VND"));
+                    new LedgerEntry.Line("5101:Interest-Expense", "DR", 1_370, "VND"),
+                    new LedgerEntry.Line(PAYABLE, "CR", 1_370, "VND"));
         });
     }
 

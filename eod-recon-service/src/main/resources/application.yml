@@ -29,6 +29,16 @@ cbpoc:
     # Assumed CASA rate in basis points a year (10 = 0.10%). Belongs to a product catalog, which the POC does not have.
     # Frozen per business date at its first run, so changing it never changes a rerun.
     casa-rate-bps: 10
+  payment:
+    base-url: http://localhost:8084
+  recon:
+    # An order may be missing on the statement for grace-days before it is a break (assumed T+1).
+    grace-days: 1
+    lookback-days: 7
+    # The one rail Payment sends to. Another source would make every outgoing order look missing on its statement.
+    source: rail-simulator
+    client-id: recon-reader
+    client-secret: recon-reader
   auth:
     # Dev-only client of docker/keycloak/cbs-realm.json; override CBPOC_AUTH_CLIENT_SECRET elsewhere.
     token-uri: http://localhost:18081/realms/cbs/protocol/openid-connect/token
