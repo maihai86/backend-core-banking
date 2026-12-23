@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: account-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:55432/account
+    username: account_svc
+    password: account_svc
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-root.xml
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: account-service
+      # A new group must read events published before it first started.
+      auto-offset-reset: earliest
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 5s
+
+cbpoc:
+  ledger:
+    base-url: http://localhost:8083
+  auth:
+    # Dev-only client of docker/keycloak/cbs-realm.json; override CBPOC_AUTH_CLIENT_SECRET elsewhere.
+    token-uri: http://localhost:18081/realms/cbs/protocol/openid-connect/token
+    client-id: account-service
+    client-secret: account-service
+
+server:
+  port: 8082
+  # The read API has no authentication yet: reachable from this machine only.
+  address: 127.0.0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true

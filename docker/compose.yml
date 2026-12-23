@@ -1,0 +1,30 @@
+# P0 standalone Postgres. Integration with D:\workspace\banking_training_new\docker\docker-compose.yml is P2.
+name: backend-core-banking
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "55432:5432"
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 120s  # first boot runs initdb + init script; slow on Docker Desktop for Windows
+
+  # Issues service and channel tokens for P3. Own realm and port, independent of the "banking" realm of iam-service.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "127.0.0.1:18081:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro

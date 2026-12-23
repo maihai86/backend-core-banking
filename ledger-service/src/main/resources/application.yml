@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: ledger-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:55432/ledger
+    username: ledger_svc
+    password: ledger_svc
+    hikari:
+      # Virtual threads make waiting cheap; the real back-pressure is this pool (08 §6). Assumed value, tune by load test.
+      maximum-pool-size: 20
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-root.xml
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:18081/realms/cbs
+          audiences: ledger
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: 8083
+  # Never exposed outside (05): only payment and account call it.
+  address: 127.0.0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true

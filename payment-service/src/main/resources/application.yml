@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: payment-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:55432/payment
+    username: payment_svc
+    password: payment_svc
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-root.xml
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: payment-service
+      # A new group must read events published before it first started.
+      auto-offset-reset: earliest
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 5s
+  mvc:
+    problemdetails:
+      enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:18081/realms/cbs
+          audiences: payment-service
+
+cbpoc:
+  ledger:
+    base-url: http://localhost:8083
+  auth:
+    # Dev-only client of docker/keycloak/cbs-realm.json; override CBPOC_AUTH_CLIENT_SECRET elsewhere.
+    token-uri: http://localhost:18081/realms/cbs/protocol/openid-connect/token
+    client-id: payment-service
+    client-secret: payment-service
+  payment:
+    internal-fee: 1000            # VND, assumed fee schedule of CASA-STD v1
+    # Must exceed the longest ledger call: token 2+3 s plus post 2+5 s.
+    lease-seconds: 20
+    recovery-after-seconds: 30
+    outbound-fee: 2000            # VND, assumed
+    napas-prefund-per-day: 1000000000
+  rail:
+    base-url: http://localhost:8085
+    poll-interval-ms: 1000
+    backoff-seconds: 5,15,45,120,600
+    alert-after-seconds: 900
+
+server:
+  port: 8084
+  address: 127.0.0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true

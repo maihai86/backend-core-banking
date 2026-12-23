@@ -1,0 +1,6 @@
+# Profile "local" = run against docker/compose.yml. The app connects as ledger_svc (INSERT/SELECT only on the journal),
+# Liquibase migrates as the owner role postgres (01: ledger_svc must not own the tables).
+spring:
+  liquibase:
+    user: postgres
+    password: postgres

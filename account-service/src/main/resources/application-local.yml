@@ -1,0 +1,5 @@
+# Profile "local" = run against docker/compose.yml. The app connects as account_svc, Liquibase migrates as postgres.
+spring:
+  liquibase:
+    user: postgres
+    password: postgres

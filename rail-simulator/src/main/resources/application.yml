@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: rail-simulator
+  threads:
+    virtual:
+      enabled: true
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 10s
+
+cbpoc:
+  payment:
+    base-url: http://localhost:8084
+  auth:
+    # Dev-only client of docker/keycloak/cbs-realm.json.
+    token-uri: http://localhost:18081/realms/cbs/protocol/openid-connect/token
+    client-id: rail-simulator
+    client-secret: rail-simulator
+
+server:
+  port: 8085
+  address: 127.0.0.1
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true

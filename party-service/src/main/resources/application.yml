@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: party-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:55432/party
+    username: party_svc
+    password: party_svc
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-root.xml
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: party-service
+      # A new group must read events published before it first started.
+      auto-offset-reset: earliest
+
+server:
+  port: 8081
+  # P2 has no authentication yet: reachable from this machine only.
+  address: 127.0.0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
