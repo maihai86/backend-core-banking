@@ -13,7 +13,7 @@ Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ
 | P2 | `party-service`, `account-service`, `platform/messaging`; sửa producer Kafka ở `iam-service`, duyệt KYC cho máy dev ở `kyc-service` | Xong; E2E với hai service .NET chạy ngày 23/12/2026 (`docker/e2e-p2.sh`) |
 | P3 | `payment-service` (INTERNAL, INBOUND, phí, hạn mức, idempotency), `platform/service-auth`, OAuth2 cho Ledger | Xong (`system-tests`; `docker/e2e-p3.sh` chạy ngày 23/12/2026) |
 | P4 | Chuyển ra ngân hàng khác: saga E3 → E4/E5, `rail-simulator`, `system-tests` | Xong (`system-tests`; `docker/e2e-p4.sh` chạy ngày 23/12/2026) |
-| P5 | `eod-recon-service`: cut-off, self-check + snapshot, lãi CASA hằng ngày, nhập lãi cuối tháng | Xong (`system-tests`) |
+| P5 | `eod-recon-service`: cut-off, self-check + snapshot, lãi CASA hằng ngày, nhập lãi cuối tháng | Xong (`system-tests`; `docker/e2e-p5.sh` chạy ngày 23/12/2026) |
 | P6 | Đối soát sao kê với lệnh, treo suspense (E9), giải treo hai người duyệt (E10) | Xong (`system-tests`) |
 
 ## Yêu cầu
@@ -82,7 +82,7 @@ Nếu Keycloak `cbs` đã chạy từ trước P4, phải tạo lại để nạ
 
 ## Chạy EOD
 
-`POST /eod/{ngày}/run` ở cổng 8086, token `client_credentials` của client `eod-operator` (scope `eod:run`). `200` là ngày đó đã xong, kể cả từ lần chạy trước. `409` là dừng có lý do (`errorCode`); sửa nguyên nhân rồi gọi lại đúng ngày đó. Chưa có lịch tự chạy lúc 22:00.
+`POST /eod/{ngày}/run` ở cổng 8086, token `client_credentials` của client `eod-operator` (scope `eod:run`). `200` là ngày đó đã xong, kể cả từ lần chạy trước. `409` là dừng có lý do (`errorCode`); sửa nguyên nhân rồi gọi lại đúng ngày đó. Chưa có lịch tự chạy lúc 22:00. Kiểm tra: `bash docker/e2e-p5.sh` (cần `ledger`, `payment`, `eod-recon-service`; chạy sau `e2e-p3.sh`). Script đóng mọi ngày sổ đến hôm nay, không mở lại được; dòng cuối `OK: P5 end to end`.
 
 Keycloak `cbs` tạo từ trước P5 phải tạo lại để có client mới (lệnh ở mục P3).
 
