@@ -14,7 +14,7 @@ Repo này là git repo lồng riêng trong `banking_training_new` (repo cha bỏ
 | P3 | `payment-service` (INTERNAL, INBOUND, phí, hạn mức, idempotency), `platform/service-auth`, OAuth2 cho Ledger | Xong (`system-tests`; `docker/e2e-p3.sh` chạy ngày 23/12/2026) |
 | P4 | Chuyển ra ngân hàng khác: saga E3 → E4/E5, `rail-simulator`, `system-tests` | Xong (`system-tests`; `docker/e2e-p4.sh` chạy ngày 23/12/2026) |
 | P5 | `eod-recon-service`: cut-off, self-check + snapshot, lãi CASA hằng ngày, nhập lãi cuối tháng | Xong (`system-tests`; `docker/e2e-p5.sh` chạy ngày 23/12/2026) |
-| P6 | Đối soát sao kê với lệnh, treo suspense (E9), giải treo hai người duyệt (E10) | Xong (`system-tests`) |
+| P6 | Đối soát sao kê với lệnh, treo suspense (E9), giải treo hai người duyệt (E10) | Xong (`system-tests`; `docker/e2e-p6.sh` chạy ngày 23/12/2026) |
 
 ## Yêu cầu
 
@@ -107,6 +107,8 @@ Tất cả ở cổng 8086. User của realm `cbs`, client `ops-console`, mật 
 | Xem khoản lệch / đề xuất đang chờ | `GET /recon/breaks`, `GET /recon/approvals` | `ops-console` |
 | Đề xuất trả tiền cho ai, hoặc đóng khoản lệch | `POST /recon/breaks/{id}/proposals` | `recon:propose` |
 | Duyệt / từ chối | `POST /recon/approvals/{id}/approve`, `/reject` | `recon:approve` |
+
+Kiểm tra: `bash docker/e2e-p6.sh` (cần `ledger`, `payment`, `rail-simulator`, `eod-recon-service`; chạy sau `e2e-p3.sh`), dòng cuối `OK: P6 end to end`.
 
 `rail-simulator` có `GET /statement-lines`: những gì rail thật sự đã chi, dùng làm phía độc lập cho chiều ra. Keycloak `cbs` tạo từ trước P6 phải tạo lại (lệnh ở mục P3).
 
