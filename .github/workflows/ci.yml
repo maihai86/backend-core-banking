@@ -1,4 +1,4 @@
-# Pipeline dùng chung ở maihai86/bank-training-platform, ghim theo commit SHA.
+# Pipeline dùng chung ở maihai86/bank-training-platform, luôn lấy bản mới nhất trên master.
 name: ci
 
 on:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    uses: maihai86/bank-training-platform/.github/workflows/build-java.yml@a51442f9979d33f8f75ac0a5e80d69d58c81a969
+    uses: maihai86/bank-training-platform/.github/workflows/build-java.yml@master
     permissions:
       contents: read
       actions: read
@@ -25,7 +25,7 @@ jobs:
       services: '["party-service","account-service","ledger-service","payment-service","eod-recon-service","rail-simulator"]'
 
   code-scan:
-    uses: maihai86/bank-training-platform/.github/workflows/code-scan.yml@a51442f9979d33f8f75ac0a5e80d69d58c81a969
+    uses: maihai86/bank-training-platform/.github/workflows/code-scan.yml@master
     permissions:
       contents: read
       security-events: write
@@ -39,7 +39,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.build.outputs.changed) }}
-    uses: maihai86/bank-training-platform/.github/workflows/image.yml@a51442f9979d33f8f75ac0a5e80d69d58c81a969
+    uses: maihai86/bank-training-platform/.github/workflows/image.yml@master
     permissions:
       contents: read
       packages: write
