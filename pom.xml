@@ -35,12 +35,25 @@
         <!-- Align runtime jOOQ with jooq-codegen 3.21.10 bundled in testcontainers-jooq-codegen-maven-plugin 0.0.5
              (Spring Boot 4.2.0 manages 3.21.9). -->
         <jooq.version>3.21.10</jooq.version>
+        <!-- Vá CVE-2026-118028; bỏ khi Spring Boot quản lý bản >= 11.0.29 -->
+        <tomcat.version>11.0.29</tomcat.version>
         <archunit.version>1.5.1</archunit.version>
         <testcontainers-jooq-codegen-maven-plugin.version>0.0.5</testcontainers-jooq-codegen-maven-plugin.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- Đi theo kafka-clients. Vá CVE-2026-106451 (lz4), CVE-2026-108106 và CVE-2026-93451 (snappy); bỏ khi Kafka kéo về bản đã vá -->
+            <dependency>
+                <groupId>at.yawk.lz4</groupId>
+                <artifactId>lz4-java</artifactId>
+                <version>1.11.4</version>
+            </dependency>
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>1.1.10.9</version>
+            </dependency>
             <dependency>
                 <groupId>com.cbpoc</groupId>
                 <artifactId>money</artifactId>
